@@ -122,6 +122,17 @@ angezeigt, ihre Logik aufgeklappt und die passenden Zeilen markiert.
 - Meta-Angaben werden nicht angezeigt; nur abgelaufene oder noch nicht gültige Bausteine
   (`validTo`/`validFrom` aus `<meta>`) tragen einen Hinweis
 
+## Migration nach Quadient Inspire
+
+Jeder Baustein, der ab der Startvorlage erreichbar ist – auch wenn er nur unter einer Bedingung
+eingebunden wird –, trägt das grüne Kennzeichen **Migration**. Die Kopfzeile nennt die Anzahl
+dieser Bausteine (jede Datei einmal gezählt). Verweist eine ID auf mehrere Dateien, steht dort
+**Migration prüfen**; nicht gefundene Verweise werden nicht markiert.
+
+Wird ein Baustein über einen `<groupentry>` eingebunden, steht dessen `name` (z. B.
+`HL_KO_LE_RBS_INFO_PRODUEBERSICHT`) direkt hinter der ID – auch bei nicht gefundenen Verweisen.
+Die Suche findet Bausteine auch über diesen Namen.
+
 Besonderheiten im Baum:
 
 - **Zyklus** – die Datei liegt bereits auf dem Pfad zur Wurzel und wird nicht erneut aufgelöst.
