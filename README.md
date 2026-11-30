@@ -94,41 +94,33 @@ jeden Attributwert und Elementtext mit allen IDs/Descriptions (für unbekannte F
 
 ## Regel-Logik anzeigen
 
-Enthält ein Baustein Regeln (`set`, `conditions`, `iteration`, …), erscheint unter dem Knoten
-ein aufklappbarer Eintrag **Logik · 9 Zuweisungen · 5 Bedingungen · 2 Schleifen**. Die Regeln
-werden lesbar dargestellt:
+Enthält ein Baustein Regeln, erscheint unter dem Knoten ein aufklappbarer Eintrag
+**Logik · 3 Zuweisungen · 4 Bedingungen · 1 Verweis**. Die Logik ist in **Blöcke** gegliedert,
+die sich einzeln auf- und zuklappen lassen; verschachtelte Blöcke sind eingerückt und je Ebene
+farbig markiert („Blöcke aufklappen/zuklappen“ wirkt auf alle Blöcke des Bausteins).
 
-| XML | Anzeige |
+| Block | Kopf |
 |---|---|
-| `<set><variable name="A"/><equalTo/><variable name="B"/></set>` | `A = B` (aufeinanderfolgende Zuweisungen als Tabelle) |
-| `<conditions>… <then>…</then></conditions>` | **WENN** Bedingung **DANN** … (aufklappbar) |
-| `<and/>`, `<or/>`, `<parenthesis>` | **UND**, **ODER**, `( … )` |
-| `<equalTo/>`, `<notEqualTo/>`, `<conditionValue/>` | `=`, `≠`, `leer` |
-| `<iteration name="X">` | **FÜR JEDES ELEMENT AUS** X |
-| `<function name="LOOKUP">…`, `<cmd name="SMC_SAVE" orig="…">` | `LOOKUP(a, b, c)`, `SMC_SAVE(a \| " " \| b)` |
-| Kommentar `＜textruleobject callId=110 description=…＞` | Überschrift **Regel 110 · …** |
+| `<conditions>` | **WENN** *vollständige Bedingung* **DANN** – lange Bedingungen eine Zeile je `UND`/`ODER` |
+| `<conditions>` mit `<!-- ELSE CONDITION -->` | **SONST · WENN NICHT (…)** – `negation="true"` wird als `NICHT ( … )` gezeigt |
+| `<extendedlogic>` | **ERWEITERTE LOGIK** *Name* |
+| `<iteration>` | **FÜR JEDES ELEMENT AUS** *Liste* |
+| `<group>` / `<groupentry>` | **GRUPPE** / **EINTRAG** |
+
+Innerhalb der Blöcke: Zuweisungen als Tabelle (`VAR = Wert`), eingebundene Bausteine als
+**BAUSTEIN** *ID – Description*, DCF-Content (Tabellen, Absätze) als **INHALT** mit `${Variablen}`;
+leere Formatierungselemente entfallen. Operatoren: `=`, `≠`, `UND`, `ODER`, `NICHT`, leere Werte als `leer`.
 
 Die Suche findet auch Variablen (z. B. `VAR_CC_NAME`): Die betroffenen Bausteine werden
 angezeigt, ihre Logik aufgeklappt und die passenden Zeilen markiert.
 
-## Meta-Angaben
+## Bedienung des Baums
 
-Aus dem Block `<meta><generic><entry name="…" val="…"/></generic></meta>` zeigt jeder Knoten eine
-Zeile wie *gültig 14-02-2018 bis 31-12-2099 · Eigentümer LEBEN · Release #LEBEN-P2-SBU · geändert
-23-08-2024 10:42:43 von A10812*. Alle Meta-Einträge stehen im Tooltip der Zeile und sind über die
-Suche auffindbar. Liegt `validTo` in der Vergangenheit, erscheint **abgelaufen**; liegt `validFrom`
-in der Zukunft, **noch nicht gültig**.
-
-## Migration nach Quadient Inspire
-
-Jeder Baustein, der ab der Startvorlage erreichbar ist – auch wenn er nur unter einer Bedingung
-eingebunden wird –, trägt das grüne Kennzeichen **Migration**. Die Kopfzeile nennt die Anzahl
-dieser Bausteine (jede Datei einmal gezählt). Verweist eine ID auf mehrere Dateien, steht dort
-**Migration prüfen**; nicht gefundene Verweise werden nicht markiert.
-
-Wird ein Baustein über einen `<groupentry>` eingebunden, steht dessen `name` (z. B.
-`HL_KO_LE_RBS_INFO_PRODUEBERSICHT`) direkt hinter der ID – auch bei nicht gefundenen Verweisen.
-Die Suche findet Bausteine auch über diesen Namen.
+- Pfeil vor dem Knoten (oder Klick auf die Zeile) klappt auf/zu; **Alt+Klick** klappt den ganzen Teilbaum
+- **bis Ebene 1/2/3** öffnet den Baum genau bis zu dieser Tiefe; „Alle auf-/zuklappen“ wie gehabt
+- die Zahl hinter einem Knoten nennt die Unterknoten: direkt / insgesamt
+- Meta-Angaben werden nicht angezeigt; nur abgelaufene oder noch nicht gültige Bausteine
+  (`validTo`/`validFrom` aus `<meta>`) tragen einen Hinweis
 
 Besonderheiten im Baum:
 

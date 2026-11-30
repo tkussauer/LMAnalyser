@@ -30,6 +30,10 @@ public record LogicNode(Kind kind, String title, String detail, List<LogicNode> 
         GROUP,
         /** {@code <groupentry>}. */
         ENTRY,
+        /** {@code <extendedlogic>}: eigener Logik-Block. */
+        EXTENDED,
+        /** Angezeigter Inhalt (DCF-Content: Tabellen, Absätze …) als Text, Variablen als ${name}. */
+        CONTENT,
         /** Sonstiges Element, generisch dargestellt. */
         ELEMENT,
         /** Freitext. */

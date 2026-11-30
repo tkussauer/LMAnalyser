@@ -86,16 +86,29 @@ public class HtmlRenderer {
                 .toolbar button:hover { border-color: var(--accent); }
                 ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 22px; }
                 ul.tree { padding-left: 0; }
-                ul.tree ul { border-left: 1px dashed var(--line); margin-left: 7px; }
+                ul.tree ul { border-left: 1px dashed var(--line); margin-left: 10px; padding-left: 18px; }
                 li { margin: 3px 0; }
                 summary { cursor: pointer; list-style: none; }
                 summary::-webkit-details-marker { display: none; }
                 summary::before { content: "▸"; display: inline-block; width: 14px; color: var(--muted); }
                 details[open] > summary::before { content: "▾"; }
-                .leaf::before { content: "•"; display: inline-block; width: 14px; color: var(--muted); }
+                .leaf::before { content: "•"; display: inline-block; width: 26px; text-align: center; color: var(--muted); }
+                /* Baum: großer, klar klickbarer Pfeil, der sich beim Aufklappen dreht */
+                details.t > summary { display: flex; align-items: flex-start; gap: 0; border-radius: 6px; }
+                details.t > summary::before, details.t[open] > summary::before {
+                  content: "▶"; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+                  width: 20px; height: 20px; margin: 3px 6px 0 0; font-size: 9px; color: var(--accent);
+                  border: 1px solid var(--line); border-radius: 5px; background: var(--card); transition: transform .15s; }
+                details.t[open] > summary::before { transform: rotate(90deg); }
+                details.t > summary:hover::before { border-color: var(--accent); background: var(--soft); }
+                details.t > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+                .cnt { flex: 0 0 auto; margin: 5px 0 0 6px; font-size: 11px; color: var(--muted); border: 1px solid var(--line);
+                       border-radius: 999px; padding: 0 7px; background: var(--card); }
+                .levels { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+                .levels button { padding: 4px 9px; }
                 .node { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
                         padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card);
-                        max-width: calc(100% - 18px); vertical-align: top; }
+                        max-width: calc(100% - 32px); vertical-align: top; }
                 .root-el { font-family: ui-monospace, Consolas, monospace; color: var(--accent); }
                 .lbl { color: var(--muted); font-size: 12px; }
                 .val { font-weight: 600; }
@@ -129,6 +142,23 @@ public class HtmlRenderer {
                 .kw { color: var(--kw); font-weight: 700; font-size: 11px; letter-spacing: .04em; margin-right: 4px; }
                 .str { color: var(--str); }
                 .vr { color: var(--var); }
+                .lb-tools { display: flex; gap: 6px; margin-bottom: 6px; }
+                .lb-tools button { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line);
+                                   border-radius: 5px; background: var(--card); color: var(--fg); cursor: pointer; }
+                details.blk { --c: var(--accent); border: 1px solid var(--line); border-left: 4px solid var(--c);
+                              border-radius: 6px; margin: 6px 0; background: var(--card); }
+                details.blk.d1 { --c: var(--kw); } details.blk.d2 { --c: var(--var); } details.blk.d3 { --c: var(--str); }
+                details.blk.b-ext { border-style: dashed; border-left-style: solid; }
+                details.blk > summary.bh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px;
+                                           padding: 5px 8px; background: var(--soft); border-radius: 0 5px 5px 0; }
+                details.blk:not([open]) > summary.bh { border-radius: 0 5px 5px 0; }
+                details.blk > .bb { padding: 4px 8px 6px 12px; }
+                .cond { white-space: normal; }
+                .cond.multi { display: inline-flex; flex-direction: column; gap: 1px; }
+                .kw.then { margin-left: 2px; }
+                .steps { margin-left: auto; font-size: 11px; color: var(--muted); }
+                .content { font-size: 13px; }
+                .tag { color: var(--muted); font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
                 .lbl-row { margin-top: 8px; font-weight: 600; }
                 .lbl-row .sub { font-weight: normal; color: var(--muted); font-size: 12px; margin-left: 6px; }
                 .txt { color: var(--muted); font-style: italic; }
@@ -159,6 +189,9 @@ public class HtmlRenderer {
                   <input id="filter" type="search" placeholder="Suchen nach ID, Description, Datei oder Variable …">
                   <button type="button" id="expand">Alle aufklappen</button>
                   <button type="button" id="collapse">Alle zuklappen</button>
+                  <span class="levels">bis Ebene
+                    <button type="button" data-level="1">1</button><button type="button" data-level="2">2</button>
+                    <button type="button" data-level="3">3</button></span>
                 </div>
                 <div class="legend">
                   <span class="s-CYCLE"><span class="badge">Zyklus</span> bereits auf dem Pfad, nicht weiter aufgelöst</span>
@@ -166,10 +199,11 @@ public class HtmlRenderer {
                   <span class="s-UNRESOLVED"><span class="badge">nicht gefunden</span> Referenz ohne passende Datei</span>
                   <span><span class="badge cond">bedingt</span> nur unter einer WENN-Bedingung eingebunden</span>
                   <span><span class="badge mig">Migration</span> ab der Vorlage erreichbar – für Quadient Inspire berücksichtigen</span>
+                  <span><span class="cnt">3 / 12</span> Unterknoten direkt / insgesamt · Alt+Klick auf einen Pfeil klappt den ganzen Teilbaum</span>
                 </div>
                 <ul class="tree">
                 """);
-        renderNode(root, html);
+        renderNode(root, 0, html);
         html.append("</ul>\n");
         for (Map.Entry<XmlFile, Integer> entry : logicIds.entrySet()) {
             StringBuilder text = new StringBuilder();
@@ -200,6 +234,29 @@ public class HtmlRenderer {
                   document.getElementById('collapse').onclick = function () {
                     all('details.t').forEach(function (d) { d.open = false; });
                   };
+                  // bis Ebene n aufklappen: Knoten mit Tiefe < n offen, tiefere zu
+                  all('.levels button').forEach(function (b) {
+                    b.onclick = function () {
+                      var n = +b.getAttribute('data-level');
+                      all('details.t').forEach(function (d) { d.open = +d.getAttribute('data-d') < n; });
+                    };
+                  });
+                  document.addEventListener('click', function (e) {
+                    // Alt+Klick auf einen Baumpfeil: ganzen Teilbaum gleich setzen
+                    var s = e.target.closest('details.t > summary');
+                    if (s && e.altKey) {
+                      e.preventDefault();
+                      var open = !s.parentElement.open;
+                      s.parentElement.open = open;
+                      s.parentElement.querySelectorAll('details.t').forEach(function (d) { d.open = open; });
+                    }
+                    // Logik-Blöcke innerhalb eines Bausteins auf-/zuklappen
+                    var t = e.target.closest('.lb-open, .lb-close');
+                    if (t) {
+                      var on = t.classList.contains('lb-open');
+                      t.closest('.logic-body').querySelectorAll('details.blk').forEach(function (d) { d.open = on; });
+                    }
+                  });
                   // Logik wird erst beim Aufklappen aus dem Template eingefügt
                   var fill = function (d) {
                     var body = d.querySelector('.logic-body');
@@ -255,7 +312,7 @@ public class HtmlRenderer {
         return html.toString();
     }
 
-    private void renderNode(TreeNode node, StringBuilder html) {
+    private void renderNode(TreeNode node, int depth, StringBuilder html) {
         XmlFile file = node.file();
         String search = file == null
                 ? node.via().value() + " " + nz(node.via().groupEntry())
@@ -275,7 +332,7 @@ public class HtmlRenderer {
 
         boolean hasChildren = !node.children().isEmpty();
         if (hasChildren) {
-            html.append("<details class=\"t\" open><summary>");
+            html.append("<details class=\"t\" data-d=\"").append(depth).append("\" open><summary title=\"Alt+Klick: ganzen Teilbaum auf-/zuklappen\">");
         } else {
             html.append("<span class=\"leaf\"></span>");
         }
@@ -315,7 +372,10 @@ public class HtmlRenderer {
         html.append("</span>");
 
         if (hasChildren) {
-            html.append("</summary>");
+            int below = node.size() - 1;
+            html.append("<span class=\"cnt\" title=\"").append(node.children().size()).append(" direkt, ")
+                    .append(below).append(" insgesamt\">").append(node.children().size())
+                    .append(below > node.children().size() ? " / " + below : "").append("</span></summary>");
         }
         if (logicId != null) {
             renderLogicToggle(file, logicId, html);
@@ -323,7 +383,7 @@ public class HtmlRenderer {
         if (hasChildren) {
             html.append("<ul>\n");
             for (TreeNode child : node.children()) {
-                renderNode(child, html);
+                renderNode(child, depth + 1, html);
             }
             html.append("</ul></details>");
         }
@@ -331,45 +391,24 @@ public class HtmlRenderer {
     }
 
     /**
-     * Zeile mit Gültigkeit, Eigentümer, Release und letzter Änderung; alle Meta-Einträge im Tooltip.
-     * Abgelaufene oder noch nicht gültige Bausteine werden gekennzeichnet.
+     * Nur ein Hinweis, wenn der Baustein laut {@code <meta>} abgelaufen oder noch nicht gültig ist; die
+     * übrigen Meta-Angaben werden nicht angezeigt (stehen aber im Tooltip und in der Suche).
      */
     private void renderMeta(XmlFile file, StringBuilder html) {
-        if (file.meta().isEmpty()) {
-            return;
-        }
-        List<String> parts = new ArrayList<>();
         String from = file.meta("validFrom");
         String to = file.meta("validTo");
-        if (from != null || to != null) {
-            parts.add("gültig " + (from != null ? from : "…") + " bis " + (to != null ? to : "…"));
-        }
-        if (file.meta("owner") != null) {
-            parts.add("Eigentümer " + file.meta("owner"));
-        }
-        if (file.meta("releaseName") != null) {
-            parts.add("Release " + file.meta("releaseName"));
-        }
-        if (file.meta("modificationDate") != null) {
-            parts.add("geändert " + file.meta("modificationDate")
-                    + (file.meta("modificationUser") != null ? " von " + file.meta("modificationUser") : ""));
-        }
-        StringBuilder tooltip = new StringBuilder();
-        file.meta().forEach((name, value) -> {
-            if (!value.isBlank()) {
-                tooltip.append(name).append(": ").append(value.trim()).append('\n');
-            }
-        });
-        html.append("<span class=\"fmeta\" title=\"").append(esc(tooltip.toString().trim())).append("\">")
-                .append(esc(parts.isEmpty() ? "Meta-Angaben" : String.join(" · ", parts)));
         LocalDate validFrom = parseDate(from);
         LocalDate validTo = parseDate(to);
+        String text = null;
         if (validTo != null && validTo.isBefore(today)) {
-            html.append(" <span class=\"badge expired\">abgelaufen</span>");
+            text = "abgelaufen";
         } else if (validFrom != null && validFrom.isAfter(today)) {
-            html.append(" <span class=\"badge expired\">noch nicht gültig</span>");
+            text = "noch nicht gültig";
         }
-        html.append("</span>");
+        if (text != null) {
+            html.append("<span class=\"badge expired\" title=\"gültig ").append(esc(from == null ? "…" : from))
+                    .append(" bis ").append(esc(to == null ? "…" : to)).append("\">").append(text).append("</span>");
+        }
     }
 
     private static LocalDate parseDate(String value) {
@@ -505,13 +544,18 @@ public class HtmlRenderer {
         }
     }
 
-    /** Schreibt die Regel-Logik als verschachtelte Liste; aufeinanderfolgende Zuweisungen als Tabelle. */
+    /** Schreibt die Regel-Logik als verschachtelte Blöcke; aufeinanderfolgende Zuweisungen als Tabelle. */
     private void renderLogic(List<LogicNode> nodes, StringBuilder html) {
-        html.append("<ul class=\"lt\">");
+        html.append("<div class=\"lb-tools\"><button type=\"button\" class=\"lb-open\">Blöcke aufklappen</button>"
+                + "<button type=\"button\" class=\"lb-close\">Blöcke zuklappen</button></div>");
+        renderLogic(nodes, 0, html);
+    }
+
+    private void renderLogic(List<LogicNode> nodes, int depth, StringBuilder html) {
         int i = 0;
         while (i < nodes.size()) {
             if (nodes.get(i).kind() == LogicNode.Kind.SET) {
-                html.append("<li><table class=\"sets\">");
+                html.append("<table class=\"sets\">");
                 while (i < nodes.size() && nodes.get(i).kind() == LogicNode.Kind.SET) {
                     LogicNode set = nodes.get(i++);
                     html.append("<tr class=\"lr\"><td class=\"vr\">").append(esc(set.title())).append("</td>");
@@ -520,59 +564,144 @@ public class HtmlRenderer {
                     }
                     html.append("</tr>");
                 }
-                html.append("</table></li>");
+                html.append("</table>");
                 continue;
             }
-            renderLogicNode(nodes.get(i++), html);
+            renderLogicNode(nodes.get(i++), depth, html);
         }
-        html.append("</ul>");
     }
 
-    private void renderLogicNode(LogicNode node, StringBuilder html) {
-        String line;
+    private void renderLogicNode(LogicNode node, int depth, StringBuilder html) {
+        String head;
+        String kind;
         switch (node.kind()) {
             case LABEL -> {
-                html.append("<li class=\"lr lbl-row\">").append(esc(node.title()));
+                html.append("<div class=\"lr lbl-row\">").append(esc(node.title()));
                 if (node.detail() != null) {
                     html.append("<span class=\"sub\">").append(esc(node.detail())).append("</span>");
                 }
-                html.append("</li>");
+                html.append("</div>");
                 return;
             }
             case TEXT -> {
-                html.append("<li class=\"lr txt\">").append(esc(node.title())).append("</li>");
+                html.append("<div class=\"lr txt\">").append(esc(node.title())).append("</div>");
+                return;
+            }
+            case CONTENT -> {
+                html.append("<div class=\"lr content\"><span class=\"kw\">INHALT</span>")
+                        .append(contentHtml(node.title()));
+                if (node.detail() != null) {
+                    html.append(" <span class=\"tag\">&lt;").append(esc(node.detail())).append("&gt;</span>");
+                }
+                html.append("</div>");
                 return;
             }
             case REF -> {
                 List<XmlFile> targets = lookup.apply(node.title());
-                html.append("<li class=\"lr\"><span class=\"kw\">BAUSTEIN</span><b>").append(esc(node.title())).append("</b>");
+                html.append("<div class=\"lr\"><span class=\"kw\">BAUSTEIN</span><b>").append(esc(node.title())).append("</b>");
                 if (targets.size() == 1 && targets.get(0).description() != null) {
                     html.append(" – ").append(esc(targets.get(0).description()));
                 } else if (targets.isEmpty()) {
                     html.append(" <span class=\"s-UNRESOLVED\"><span class=\"badge\">nicht gefunden</span></span>");
                 }
-                html.append("</li>");
+                html.append("</div>");
                 return;
             }
-            case IF -> line = "<span class=\"kw\">WENN</span><span class=\"code\">" + expression(node.title())
-                    + "</span> <span class=\"kw\">DANN</span>";
-            case ELSE -> line = "<span class=\"kw\">SONST</span>";
-            case ITERATION -> line = "<span class=\"kw\">FÜR JEDES ELEMENT AUS</span><span class=\"code vr\">"
-                    + esc(node.title()) + "</span>" + (node.detail() != null ? " – " + esc(node.detail()) : "");
-            case GROUP -> line = "<span class=\"kw\">GRUPPE</span><b>" + esc(node.title()) + "</b>";
-            case ENTRY -> line = "<span class=\"kw\">EINTRAG</span><span class=\"code\">" + esc(node.title())
-                    + "</span>" + (node.detail() == null ? ""
-                    : (node.detail().startsWith("(") ? " " : " – ") + esc(node.detail()));
-            default -> line = "<span class=\"code\">" + esc(node.title()) + "</span>"
-                    + (node.detail() != null ? " " + esc(node.detail()) : "");
+            case IF -> {
+                kind = "b-if";
+                boolean otherwise = "SONST".equals(node.detail());
+                head = "<span class=\"kw\">" + (otherwise ? "SONST · WENN" : "WENN") + "</span>"
+                        + condition(node.title()) + "<span class=\"kw then\">DANN</span>";
+            }
+            case ELSE -> {
+                kind = "b-if";
+                head = "<span class=\"kw\">SONST</span>";
+            }
+            case EXTENDED -> {
+                kind = "b-ext";
+                head = "<span class=\"kw\">ERWEITERTE LOGIK</span>" + (node.title().isEmpty() ? "" : "<b>" + esc(node.title()) + "</b>")
+                        + (node.detail() != null ? " <span class=\"tag\">" + esc(node.detail()) + "</span>" : "");
+            }
+            case ITERATION -> {
+                kind = "b-loop";
+                head = "<span class=\"kw\">FÜR JEDES ELEMENT AUS</span><span class=\"code vr\">"
+                        + esc(node.title()) + "</span>" + (node.detail() != null ? " – " + esc(node.detail()) : "");
+            }
+            case GROUP -> {
+                kind = "b-group";
+                head = "<span class=\"kw\">GRUPPE</span><b>" + esc(node.title()) + "</b>";
+            }
+            case ENTRY -> {
+                kind = "b-group";
+                head = "<span class=\"kw\">EINTRAG</span><span class=\"code\">" + esc(node.title())
+                        + "</span>" + (node.detail() == null ? ""
+                        : (node.detail().startsWith("(") ? " " : " – ") + esc(node.detail()));
+            }
+            default -> {
+                kind = "b-el";
+                head = "<span class=\"code\">" + esc(node.title()) + "</span>"
+                        + (node.detail() != null ? " " + esc(node.detail()) : "");
+            }
         }
-        if (node.children().isEmpty()) {
-            html.append("<li class=\"lr\">").append(line).append("</li>");
-            return;
+        int steps = node.children().size();
+        html.append("<details class=\"blk ").append(kind).append(" d").append(depth % 4).append("\" open>")
+                .append("<summary class=\"lr bh\">").append(head);
+        if (steps > 0) {
+            html.append("<span class=\"steps\">").append(steps).append(steps == 1 ? " Schritt" : " Schritte").append("</span>");
         }
-        html.append("<li><details open><summary class=\"lr\">").append(line).append("</summary>");
-        renderLogic(node.children(), html);
-        html.append("</details></li>");
+        html.append("</summary><div class=\"bb\">");
+        if (steps == 0) {
+            html.append("<div class=\"lr txt\">(leer)</div>");
+        } else {
+            renderLogic(node.children(), depth + 1, html);
+        }
+        html.append("</div></details>");
+    }
+
+    /**
+     * Bedingung vollständig, bei UND/ODER auf oberster Ebene eine Zeile je Teilbedingung, damit auch
+     * lange Bedingungen lesbar bleiben.
+     */
+    private static String condition(String text) {
+        List<String> parts = splitTopLevel(text);
+        if (parts.size() == 1) {
+            return "<span class=\"code cond\">" + expression(text) + "</span>";
+        }
+        StringBuilder out = new StringBuilder("<span class=\"code cond multi\">");
+        for (String part : parts) {
+            out.append("<span class=\"cl\">").append(expression(part)).append("</span>");
+        }
+        return out.append("</span>").toString();
+    }
+
+    /** Zerlegt an „ UND “/„ ODER “ außerhalb von Klammern und Anführungszeichen; der Operator beginnt die Folgezeile. */
+    static List<String> splitTopLevel(String text) {
+        List<String> parts = new ArrayList<>();
+        int depth = 0;
+        boolean quoted = false;
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '"') {
+                quoted = !quoted;
+            } else if (!quoted && c == '(') {
+                depth++;
+            } else if (!quoted && c == ')') {
+                depth--;
+            } else if (!quoted && depth == 0 && c == ' '
+                    && (text.startsWith(" UND ", i) || text.startsWith(" ODER ", i))) {
+                parts.add(text.substring(start, i).trim());
+                start = i + 1;
+            }
+        }
+        parts.add(text.substring(start).trim());
+        parts.removeIf(String::isEmpty);
+        return parts;
+    }
+
+    /** Inhaltstext mit hervorgehobenen ${Variablen}. */
+    private static String contentHtml(String text) {
+        return esc(text).replaceAll("\\$\\{([^}]*)}", "<span class=\"vr\">\\${$1}</span>");
     }
 
     /** Verweisweg mit hervorgehobenen Bedingungen, z. B. „WENN a = "1" › group „X“ › textblock/@textblockID“. */

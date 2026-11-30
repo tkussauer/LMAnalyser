@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,7 +45,8 @@ final class LogicParser {
     private static final Pattern RULE_ATTRIBUTE = Pattern.compile("(\\w+)=(.*?)(?=\\s+\\w+=|$)", Pattern.DOTALL);
     private static final Pattern CALL_MARKER = Pattern.compile("(?i)\\s*(END\\s+)?call\\s+\\d+\\s*");
     /** Steuerkommentare des Editors, z. B. „DOPiX logic keyword: ignore“. */
-    private static final Pattern IGNORED_COMMENT = Pattern.compile("(?is)\\s*DOPiX logic keyword:.*");
+    private static final Pattern IGNORED_COMMENT = Pattern.compile(
+            "(?is)\\s*(DOPiX logic keyword:.*|DCF content (START|END)\\s*|ELSE CONDITION\\s*)");
 
     private LogicParser() {
     }
@@ -98,7 +100,28 @@ final class LogicParser {
                         body.add(new LogicNode(LogicNode.Kind.ELSE, "SONST", null, children(child)));
                     }
                 }
-                return new LogicNode(LogicNode.Kind.IF, condition(element), null, body);
+                // detail "SONST" kennzeichnet den Else-Zweig (<!-- ELSE CONDITION -->)
+                return new LogicNode(LogicNode.Kind.IF, condition(element), isElseBlock(element) ? "SONST" : null, body);
+            }
+            case "extendedlogic": {
+                List<String> info = new ArrayList<>();
+                for (String attribute : List.of("name", "description", "type")) {
+                    String value = element.getAttribute(attribute).trim();
+                    if (!value.isEmpty()) {
+                        info.add(value);
+                    }
+                }
+                // weitere Attribute (ohne die schon im Titel stehenden) als Zusatz
+                StringBuilder other = new StringBuilder();
+                NamedNodeMap attrs = element.getAttributes();
+                for (int i = 0; i < attrs.getLength(); i++) {
+                    Node attr = attrs.item(i);
+                    if (!Set.of("name", "description", "type").contains(local(attr.getNodeName()))) {
+                        other.append(' ').append(attr.getNodeName()).append("=\"").append(attr.getNodeValue()).append('"');
+                    }
+                }
+                return new LogicNode(LogicNode.Kind.EXTENDED, String.join(" · ", info),
+                        other.length() == 0 ? null : other.toString().trim(), children(element));
             }
             case "meta":
                 // Verwaltungsdaten (Autor, Version, Gültigkeit …) gehören nicht zur Logik
@@ -134,12 +157,63 @@ final class LogicParser {
             default:
                 break;
         }
+        // Reiner Inhalt (DCF-Content wie Tabellen und Absätze) → eine Textzeile mit ${Variablen};
+        // leere Elemente (z. B. <p/>, <colgroup>) entfallen
+        if (!containsLogic(element)) {
+            String text = normalize(contentText(element));
+            return text.isEmpty() ? null : LogicNode.leaf(LogicNode.Kind.CONTENT, text, element.getTagName());
+        }
         List<LogicNode> children = children(element);
-        String title = "<" + element.getTagName() + attributes(element) + ">";
+        String title = "<" + element.getTagName() + ">";
         if (children.size() == 1 && children.get(0).kind() == LogicNode.Kind.TEXT) {
             return LogicNode.leaf(LogicNode.Kind.ELEMENT, title, children.get(0).title());
         }
         return new LogicNode(LogicNode.Kind.ELEMENT, title, null, children);
+    }
+
+    private static final java.util.Set<String> LOGIC_TAGS = java.util.Set.of(
+            "conditions", "set", "iteration", "extendedlogic", "group", "groupentry", "textblock");
+
+    /** Enthält das Element (oder ein Nachfahre) Logik oder Bausteinverweise? */
+    private static boolean containsLogic(Element element) {
+        for (Element child : elements(element)) {
+            if (LOGIC_TAGS.contains(local(child.getTagName())) || containsLogic(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Text eines Inhaltselements; Variablen erscheinen als ${name}. */
+    private static String contentText(Node node) {
+        StringBuilder out = new StringBuilder();
+        for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Text text) {
+                out.append(text.getData());
+            } else if (child instanceof Element e) {
+                String tag = local(e.getTagName());
+                if (tag.equals("variable")) {
+                    String name = e.getAttribute("name");
+                    out.append("${").append(name.isBlank() ? e.getAttribute("uname") : name).append('}');
+                } else if (!tag.equals("meta")) {
+                    boolean block = Set.of("p", "tr", "li", "br", "div", "table").contains(tag);
+                    out.append(block ? " " : "").append(contentText(e)).append(block ? " " : "");
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    private static boolean isElseBlock(Element conditions) {
+        for (Node child = conditions.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Comment comment && comment.getData().toUpperCase(Locale.ROOT).contains("ELSE")) {
+                return true;
+            }
+            if (child instanceof Element) {
+                return false;
+            }
+        }
+        return false;
     }
 
     /** Regel-Kommentare werden zu Überschriften, „call 110“/„END call 110“ entfallen. */
@@ -184,6 +258,12 @@ final class LogicParser {
 
     /** Formatiert ein Ausdruckselement, z. B. eine Variable, einen Wert oder eine Funktion. */
     static String expression(Element element) {
+        String result = plainExpression(element);
+        // negation="true" (z. B. bei der ELSE CONDITION) gehört zur Bedingung und muss sichtbar sein
+        return "true".equalsIgnoreCase(element.getAttribute("negation")) ? "NICHT (" + result + ")" : result;
+    }
+
+    private static String plainExpression(Element element) {
         String tag = local(element.getTagName());
         String operator = OPERATORS.get(tag);
         if (operator != null && elements(element).isEmpty()) {

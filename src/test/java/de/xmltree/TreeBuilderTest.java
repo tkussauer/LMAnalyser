@@ -200,9 +200,9 @@ class TreeBuilderTest {
         assertEquals("31-12-2099", root.file().meta("validTo"));
 
         String html = new HtmlRenderer(dir).today(java.time.LocalDate.of(2026, 10, 8)).render(root, 2, List.of());
-        assertTrue(html.contains("gültig 14-02-2018 bis 31-12-2099 · Eigentümer LEBEN · Release #LEBEN-P2-SBU"
-                + " · geändert 23-08-2024 10:42:43 von A10812"));
-        assertEquals(1, html.split("badge expired\">abgelaufen", -1).length - 1, "nur der Baustein bis 2019 ist abgelaufen");
+        // Die Meta-Zeile wird nicht mehr angezeigt, nur noch der Gültigkeits-Hinweis
+        assertTrue(!html.contains("Eigentümer LEBEN") && !html.contains("geändert 23-08-2024"), "keine Meta-Zeile");
+        assertEquals(1, html.split(">abgelaufen</span>", -1).length - 1, "nur der Baustein bis 2019 ist abgelaufen");
     }
 
     @Test

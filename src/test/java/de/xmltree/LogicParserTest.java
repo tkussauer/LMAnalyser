@@ -103,6 +103,39 @@ class LogicParserTest {
     }
 
     @Test
+    void negationElseBlockExtendedLogicAndContent() throws Exception {
+        List<LogicNode> logic = logicOf("<textblock id='1'>"
+                + "<conditions><!-- ELSE CONDITION --><condition negation='true'><variable name='key'/><equalTo/>"
+                + "<conditionValue>BEIVERR</conditionValue></condition><then><set><variable name='V'/><equalTo/>"
+                + "<conditionValue/></set></then></conditions>"
+                + "<extendedlogic name='Sonderfall'><conditions><condition><variable name='a'/><equalTo/>"
+                + "<conditionValue>1</conditionValue></condition><then><!-- DCF content START -->"
+                + "<table><colgroup><col/></colgroup><tbody><tr><td><p/><p>(<variable name='Data.text'/> Tarifbeitrag)</p></td>"
+                + "<td><p>(<variable name='Data.summe'/> EUR)</p></td></tr></tbody></table><!-- DCF content END -->"
+                + "</then></conditions></extendedlogic></textblock>");
+
+        LogicNode otherwise = logic.get(0);
+        assertEquals(LogicNode.Kind.IF, otherwise.kind());
+        assertEquals("NICHT (key = \"BEIVERR\")", otherwise.title(), "Negation gehört zur vollständigen Bedingung");
+        assertEquals("SONST", otherwise.detail());
+
+        LogicNode extended = logic.get(1);
+        assertEquals(LogicNode.Kind.EXTENDED, extended.kind());
+        assertEquals("Sonderfall", extended.title());
+        LogicNode rule = extended.children().get(0);
+        // DCF-Kommentare entfallen, der Inhalt wird zu einer Textzeile mit Variablen
+        assertEquals(1, rule.children().size());
+        assertEquals(LogicNode.Kind.CONTENT, rule.children().get(0).kind());
+        assertEquals("(${Data.text} Tarifbeitrag) (${Data.summe} EUR)", rule.children().get(0).title());
+    }
+
+    @Test
+    void longConditionsAreSplitAtTopLevelOperators() {
+        assertEquals(List.of("a = \"1\"", "UND (b = \"2\" ODER c = \"3\")", "ODER d ≠ \"x UND y\""),
+                HtmlRenderer.splitTopLevel("a = \"1\" UND (b = \"2\" ODER c = \"3\") ODER d ≠ \"x UND y\""));
+    }
+
+    @Test
     void htmlContainsLogicTemplateOnlyOncePerFile() throws Exception {
         Files.writeString(dir.resolve("v.cml"), "<document id='V'><textblock textblockID='B'/><textblock textblockID='B'/></document>");
         Files.writeString(dir.resolve("b.cml"), "<textblock id='B'><set><variable name='X'/><equalTo/>"
