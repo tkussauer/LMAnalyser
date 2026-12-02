@@ -315,9 +315,9 @@ public class HtmlRenderer {
     private void renderNode(TreeNode node, int depth, StringBuilder html) {
         XmlFile file = node.file();
         String search = file == null
-                ? node.via().value() + " " + nz(node.via().groupEntry())
+                ? node.via().value() + " " + nz(techName(node))
                 : String.join(" ", nz(file.id()), nz(file.description()), file.rootElement(), relative(file.path()),
-                        node.via() != null && node.via().groupEntry() != null ? node.via().groupEntry() : "",
+                        nz(techName(node)),
                         String.join(" ", file.meta().values()));
         Integer logicId = null;
         if (file != null && hasRules(file)) {
@@ -548,10 +548,11 @@ public class HtmlRenderer {
     private void renderLogic(List<LogicNode> nodes, StringBuilder html) {
         html.append("<div class=\"lb-tools\"><button type=\"button\" class=\"lb-open\">Blöcke aufklappen</button>"
                 + "<button type=\"button\" class=\"lb-close\">Blöcke zuklappen</button></div>");
-        renderLogic(nodes, 0, html);
+        renderLogic(nodes, 0, false, html);
     }
 
-    private void renderLogic(List<LogicNode> nodes, int depth, StringBuilder html) {
+    /** @param inEntry ob die Knoten in einem groupentry stehen (dann zeigt der Eintrag den Tech-Namen) */
+    private void renderLogic(List<LogicNode> nodes, int depth, boolean inEntry, StringBuilder html) {
         int i = 0;
         while (i < nodes.size()) {
             if (nodes.get(i).kind() == LogicNode.Kind.SET) {
@@ -567,11 +568,11 @@ public class HtmlRenderer {
                 html.append("</table>");
                 continue;
             }
-            renderLogicNode(nodes.get(i++), depth, html);
+            renderLogicNode(nodes.get(i++), depth, inEntry, html);
         }
     }
 
-    private void renderLogicNode(LogicNode node, int depth, StringBuilder html) {
+    private void renderLogicNode(LogicNode node, int depth, boolean inEntry, StringBuilder html) {
         String head;
         String kind;
         switch (node.kind()) {
@@ -604,6 +605,10 @@ public class HtmlRenderer {
                 } else if (targets.isEmpty()) {
                     html.append(" <span class=\"s-UNRESOLVED\"><span class=\"badge\">nicht gefunden</span></span>");
                 }
+                if (!inEntry && targets.size() == 1 && targets.get(0).techName() != null) {
+                    html.append(" <span class=\"lbl\">Tech-Name</span> <span class=\"code\" title=\"aus ")
+                            .append(XmlFile.TECH_NAME_ATTRIBUTE).append("\">").append(esc(targets.get(0).techName())).append("</span>");
+                }
                 html.append("</div>");
                 return;
             }
@@ -633,7 +638,7 @@ public class HtmlRenderer {
             }
             case ENTRY -> {
                 kind = "b-group";
-                head = "<span class=\"kw\">EINTRAG</span><span class=\"code\">" + esc(node.title())
+                head = "<span class=\"kw\">TECH-NAME</span><span class=\"code\">" + esc(node.title())
                         + "</span>" + (node.detail() == null ? ""
                         : (node.detail().startsWith("(") ? " " : " – ") + esc(node.detail()));
             }
@@ -653,7 +658,7 @@ public class HtmlRenderer {
         if (steps == 0) {
             html.append("<div class=\"lr txt\">(leer)</div>");
         } else {
-            renderLogic(node.children(), depth + 1, html);
+            renderLogic(node.children(), depth + 1, inEntry || node.kind() == LogicNode.Kind.ENTRY, html);
         }
         html.append("</div></details>");
     }
@@ -739,12 +744,25 @@ public class HtmlRenderer {
         return KEYWORD.matcher(out.toString()).replaceAll("<span class=\"kw\">$1</span>");
     }
 
-    /** Name des {@code <groupentry>}, über den der Knoten eingebunden ist – direkt hinter der ID. */
+    /**
+     * Tech-Name direkt hinter der ID: der {@code name} des {@code <groupentry>}, über den der Knoten
+     * eingebunden ist; ohne groupentry das Root-Attribut {@code OldFragmentNumbers} des Bausteins.
+     */
     private static void appendGroupEntry(TreeNode node, StringBuilder html) {
-        if (node.via() != null && node.via().groupEntry() != null) {
-            html.append("<span><span class=\"lbl\">Groupentry</span> <span class=\"val code\">")
-                    .append(esc(node.via().groupEntry())).append("</span></span>");
+        String techName = techName(node);
+        if (techName != null) {
+            boolean fromFile = node.via() == null || node.via().groupEntry() == null;
+            html.append("<span><span class=\"lbl\">Tech-Name</span> <span class=\"val code\"")
+                    .append(fromFile ? " title=\"aus " + XmlFile.TECH_NAME_ATTRIBUTE + "\"" : "").append('>')
+                    .append(esc(techName)).append("</span></span>");
         }
+    }
+
+    static String techName(TreeNode node) {
+        if (node.via() != null && node.via().groupEntry() != null) {
+            return node.via().groupEntry();
+        }
+        return node.file() != null ? node.file().techName() : null;
     }
 
     private String relative(Path path) {

@@ -241,7 +241,12 @@ final class ScriptGenerator {
             case "textblock" -> {
                 String id = element.getAttribute("textblockID").trim();
                 if (!id.isEmpty()) {
-                    lines.add("include(\"" + id + "\");" + describe(id));
+                    String line = "include(\"" + id + "\");" + describe(id);
+                    // ohne groupentry: Tech-Name aus OldFragmentNumbers des Bausteins
+                    boolean inEntry = element.getParentNode() instanceof Element parent
+                            && local(parent).equals("groupentry");
+                    String techName = inEntry ? null : techName(id);
+                    lines.add(techName == null ? line : line + (line.contains("//") ? ", " : " // ") + "Tech-Name " + techName);
                     return lines;
                 }
             }
@@ -278,12 +283,17 @@ final class ScriptGenerator {
         return targets.isEmpty() ? " // nicht gefunden" : "";
     }
 
+    private String techName(String id) {
+        List<XmlFile> targets = lookup.apply(id);
+        return targets.size() == 1 ? targets.get(0).techName() : null;
+    }
+
     private static String groupEntrySuffix(Element entry, String line) {
         String name = entry.getAttribute("name").trim();
         if (name.isEmpty()) {
             return "";
         }
-        return (line.contains("//") ? ", " : " // ") + "groupentry " + name;
+        return (line.contains("//") ? ", " : " // ") + "Tech-Name " + name;
     }
 
     /** Text des Inhalts; Variablen erscheinen als ${name}, verschachtelte Bedingungen werden übersprungen. */

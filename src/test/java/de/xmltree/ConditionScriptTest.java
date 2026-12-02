@@ -102,7 +102,7 @@ class ConditionScriptTest {
                 // für jedes Element aus dienstleister
                 if (typ == "Mietwagen") {
                     // Gruppe „Gruppe“
-                    include("4711"); // nicht gefunden, groupentry HL_X
+                    include("4711"); // nicht gefunden, Tech-Name HL_X
                 }
                 """), r.displayRules());
     }

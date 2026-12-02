@@ -52,9 +52,10 @@ public final class GroupEntryList {
      * @param selected    {@code selected="true"} (vorausgewählt)
      * @param optional    {@code optional="true"}
      * @param source      Baustein, in dem der Block steht
+     * @param direct      {@code true}: Baustein ohne groupentry eingebunden, Tech-Name aus OldFragmentNumbers
      */
     record Entry(String group, String name, String description, List<String> textblocks,
-                 boolean selected, boolean optional, XmlFile source) {
+                 boolean selected, boolean optional, XmlFile source, boolean direct) {
     }
 
     private GroupEntryList() {
@@ -86,7 +87,7 @@ public final class GroupEntryList {
             try {
                 List<Entry> entries = new ArrayList<>();
                 for (XmlFile baustein : builder.reachable(template)) {
-                    entries.addAll(cache.computeIfAbsent(baustein, f -> collect(parser, f)));
+                    entries.addAll(cache.computeIfAbsent(baustein, f -> collect(parser, f, builder::lookup)));
                 }
                 Path parent = target.toAbsolutePath().getParent();
                 if (parent != null) {
@@ -104,13 +105,17 @@ public final class GroupEntryList {
         return failed == 0 ? 0 : 1;
     }
 
-    /** Alle groupentry-Elemente eines Bausteins in Dokumentreihenfolge. */
-    static List<Entry> collect(DocumentBuilder parser, XmlFile file) {
+    /**
+     * Alle Blöcke eines Bausteins in Dokumentreihenfolge: jedes groupentry und jeder Baustein, der ohne
+     * groupentry eingebunden ist (Tech-Name dann aus {@code OldFragmentNumbers} des eingebundenen Bausteins).
+     */
+    static List<Entry> collect(DocumentBuilder parser, XmlFile file,
+                               java.util.function.Function<String, List<XmlFile>> lookup) {
         try {
             Element root = parser.parse(file.path().toFile()).getDocumentElement();
             parser.reset();
             List<Entry> entries = new ArrayList<>();
-            walk(root, new ArrayDeque<>(), file, entries);
+            walk(root, new ArrayDeque<>(), false, file, lookup, entries);
             return entries;
         } catch (IOException | SAXException e) {
             System.err.println("  Datei nicht lesbar (" + file.path() + "): " + e.getMessage());
@@ -118,10 +123,18 @@ public final class GroupEntryList {
         }
     }
 
-    private static void walk(Element element, Deque<String> groups, XmlFile file, List<Entry> out) {
+    private static void walk(Element element, Deque<String> groups, boolean inEntry, XmlFile file,
+                             java.util.function.Function<String, List<XmlFile>> lookup, List<Entry> out) {
         String tag = ScanOptions.localName(element.getTagName());
         if (tag.equals("meta")) {
             return;
+        }
+        String referenced = element.getAttribute("textblockID").trim();
+        if (tag.equals("textblock") && !inEntry && !referenced.isEmpty() && element.getParentNode() != element.getOwnerDocument()) {
+            List<XmlFile> targets = lookup.apply(referenced);
+            String techName = targets.size() == 1 && targets.get(0).techName() != null ? targets.get(0).techName() : "";
+            out.add(new Entry(groups.isEmpty() ? "" : groups.peek(), techName, "", List.of(referenced),
+                    false, false, file, true));
         }
         boolean isGroup = tag.equals("group");
         if (isGroup) {
@@ -133,11 +146,12 @@ public final class GroupEntryList {
             out.add(new Entry(groups.isEmpty() ? "" : groups.peek(), element.getAttribute("name").trim(),
                     element.getAttribute("description").trim(), ids,
                     "true".equalsIgnoreCase(element.getAttribute("selected")),
-                    "true".equalsIgnoreCase(element.getAttribute("optional")), file));
+                    "true".equalsIgnoreCase(element.getAttribute("optional")), file, false));
         }
+        boolean childInEntry = inEntry || tag.equals("groupentry");
         for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element e) {
-                walk(e, groups, file, out);
+                walk(e, groups, childInEntry, file, lookup, out);
             }
         }
         if (isGroup) {
@@ -170,7 +184,7 @@ public final class GroupEntryList {
                 <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>Blöcke</title>
+                <title>Blöcke (Tech-Namen)</title>
                 <style>
                 :root { --bg: #fafaf9; --fg: #1c1917; --muted: #78716c; --line: #d6d3d1; --card: #ffffff;
                         --accent: #2563eb; --soft: #f5f5f4; --unres: #b91c1c; }
@@ -207,20 +221,21 @@ public final class GroupEntryList {
                 </head>
                 <body>
                 <main>
-                <h1>Blöcke (Groupentries)</h1>
+                <h1>Blöcke (Tech-Namen)</h1>
                 """);
         long unique = entries.stream().map(Entry::name).filter(n -> !n.isEmpty()).distinct().count();
         html.append("<div class=\"meta\">Vorlage <strong>").append(HtmlRenderer.esc(label(template)))
                 .append("</strong> (").append(HtmlRenderer.esc(template.displayName())).append(") · ")
-                .append(entries.size()).append(" Blöcke · ").append(unique).append(" verschiedene Namen · erzeugt ")
+                .append(entries.size()).append(" Blöcke · ").append(unique).append(" verschiedene Tech-Namen · * = ohne groupentry, Tech-Name aus ")
+                .append(XmlFile.TECH_NAME_ATTRIBUTE).append(" · erzeugt ")
                 .append(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))).append("</div>\n");
         html.append("""
                 <div class="bar">
-                  <input id="filter" type="search" placeholder="Filtern nach Name, Description, Gruppe, ID …">
+                  <input id="filter" type="search" placeholder="Filtern nach Tech-Name, Description, Gruppe, ID …">
                   <button type="button" id="all">Alle auswählen</button>
                   <button type="button" id="none">Keine</button>
                   <label>Liste aus <select id="field">
-                    <option value="name">Groupentry-Namen</option>
+                    <option value="name">Tech-Namen</option>
                     <option value="ids">Baustein-IDs</option>
                   </select></label>
                   <label>Trennzeichen <input id="sep" value="," size="3"></label>
@@ -231,7 +246,7 @@ public final class GroupEntryList {
                   <div class="info"><button type="button" id="copy">Kopieren</button> <span id="count"></span></div>
                 </div>
                 <div class="wrap"><table><thead><tr><th><input type="checkbox" id="head" checked title="alle sichtbaren"></th>
-                <th>Gruppe</th><th>Groupentry</th><th>Description</th><th>Baustein</th>
+                <th>Gruppe</th><th>Tech-Name</th><th>Description</th><th>Baustein</th>
                 <th>vorausgewählt</th><th>optional</th><th>enthalten in</th></tr></thead><tbody>
                 """);
         for (Entry entry : entries) {
@@ -239,7 +254,10 @@ public final class GroupEntryList {
                     .append("\" data-ids=\"").append(HtmlRenderer.esc(String.join(",", entry.textblocks()))).append("\">")
                     .append("<td class=\"c\"><input type=\"checkbox\" class=\"pick\" checked></td>")
                     .append("<td class=\"small\">").append(HtmlRenderer.esc(entry.group())).append("</td>")
-                    .append("<td class=\"code\">").append(HtmlRenderer.esc(entry.name())).append("</td>")
+                    .append("<td class=\"code\"").append(entry.direct() ? " title=\"ohne groupentry – aus " + XmlFile.TECH_NAME_ATTRIBUTE + "\"" : "")
+                    .append('>').append(HtmlRenderer.esc(entry.name()))
+                    .append(entry.direct() ? (entry.name().isEmpty() ? "<span class=\"muted\">– (kein " + XmlFile.TECH_NAME_ATTRIBUTE + ")</span>"
+                            : " <span class=\"muted\">*</span>") : "").append("</td>")
                     .append("<td>").append(HtmlRenderer.esc(entry.description())).append("</td><td>");
             for (int i = 0; i < entry.textblocks().size(); i++) {
                 String id = entry.textblocks().get(i);
@@ -286,7 +304,7 @@ public final class GroupEntryList {
                         });
                     });
                     $('list').value = values.join($('sep').value);
-                    $('count').textContent = values.length + (field === 'ids' ? ' Baustein-IDs' : ' Groupentry-Namen');
+                    $('count').textContent = values.length + (field === 'ids' ? ' Baustein-IDs' : ' Tech-Namen');
                     $('result').hidden = false;
                     $('list').select();
                   };

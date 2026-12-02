@@ -138,7 +138,7 @@ class TreeBuilderTest {
         // Gruppen-Beschreibungen sind keine Verweise, auch wenn sie einer Description entsprechen
         assertEquals(List.of("200829", "199966", "198156"),
                 root.children().stream().map(n -> n.file().id()).toList());
-        assertEquals("group „Formular Diabetes“ › groupentry „Fragebogen Gesundheit“ › textblock/@textblockID",
+        assertEquals("group „Formular Diabetes“ › Tech-Name „HL_KO_LE_TXK_GESUNDHEIT_DIABETES“ › textblock/@textblockID",
                 root.children().get(1).via().source());
     }
 
@@ -176,7 +176,7 @@ class TreeBuilderTest {
         TreeNode root = buildFrom("v.cml", ScanOptions.defaults());
 
         assertEquals("WENN (Doku.angebotstyp = \"Triple\" UND Doku.sbuVor202001 = \"0\") › group „Tarifauswahl SBU“"
-                + " › groupentry „Hinweis“ › textblock/@textblockID", root.children().get(0).via().source());
+                + " › Tech-Name „HL_X“ › textblock/@textblockID", root.children().get(0).via().source());
         assertEquals("WENN NICHT ((Doku.angebotstyp = \"Triple\" UND Doku.sbuVor202001 = \"0\")) › textblock/@textblockID",
                 root.children().get(1).via().source());
         assertEquals("textblock/@textblockID", root.children().get(2).via().source());
@@ -239,8 +239,27 @@ class TreeBuilderTest {
 
         String html = new HtmlRenderer(dir).render(root, 3, List.of());
         assertTrue(html.contains("<span class=\"lbl\">ID</span> <span class=\"val\">2</span></span>"
-                + "<span><span class=\"lbl\">Groupentry</span> <span class=\"val code\">HL_KO_LE_RBS_INFO_PRODUEBERSICHT</span>"));
-        assertEquals(1, html.split("lbl\">Groupentry", -1).length - 1, "nur beim Baustein aus dem groupentry");
+                + "<span><span class=\"lbl\">Tech-Name</span> <span class=\"val code\">HL_KO_LE_RBS_INFO_PRODUEBERSICHT</span>"));
+        assertEquals(1, html.split("lbl\">Tech-Name", -1).length - 1, "nur beim Baustein aus dem groupentry");
+    }
+
+    @Test
+    void techNameFromOldFragmentNumbersWhenNoGroupentry() throws Exception {
+        write("v.cml", "<document ID='1'><textblock textblockID='200802' selectable='2'/>"
+                + "<groupentry name='HL_GE'><textblock textblockID='200803'/></groupentry></document>");
+        write("a.cml", "<textblock ID='200802' OldFragmentNumbers='HL_KO_LE_TXK_SBU_WUNSCHSCHUTZ_TRIPLE'/>");
+        write("b.cml", "<textblock ID='200803' oldfragmentnumbers='HL_ALT'/>");
+
+        TreeNode root = buildFrom("v.cml", ScanOptions.defaults());
+        assertEquals("HL_KO_LE_TXK_SBU_WUNSCHSCHUTZ_TRIPLE", root.children().get(0).file().techName());
+        assertEquals("HL_KO_LE_TXK_SBU_WUNSCHSCHUTZ_TRIPLE", HtmlRenderer.techName(root.children().get(0)));
+        // mit groupentry gilt dessen Name, nicht OldFragmentNumbers
+        assertEquals("HL_GE", HtmlRenderer.techName(root.children().get(1)));
+
+        String html = new HtmlRenderer(dir).render(root, 3, List.of());
+        assertTrue(html.contains("<span class=\"lbl\">Tech-Name</span> <span class=\"val code\" title=\"aus OldFragmentNumbers\">"
+                + "HL_KO_LE_TXK_SBU_WUNSCHSCHUTZ_TRIPLE</span>"), html);
+        assertTrue(!html.contains("Groupentry"), "Bezeichnung überall Tech-Name");
     }
 
     @Test

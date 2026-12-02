@@ -94,7 +94,7 @@ public class XmlScanner {
         List<XmlFile.Candidate> candidates = new ArrayList<>();
         collectCandidates(root, "", null, ownKeyNodes, candidates);
         return new XmlFile(path, root.getTagName(), emptyToNull(id), emptyToNull(description), candidates,
-                LogicParser.parse(root), readMeta(root));
+                LogicParser.parse(root), readMeta(root), techName(root));
     }
 
     /**
@@ -147,6 +147,21 @@ public class XmlScanner {
         }
     }
 
+    /**
+     * Tech-Name des Bausteins aus dem Root-Attribut {@code OldFragmentNumbers} (Groß-/Kleinschreibung egal);
+     * wird angezeigt, wenn ein Baustein ohne {@code <groupentry>} eingebunden ist.
+     */
+    private static String techName(Element root) {
+        NamedNodeMap attributes = root.getAttributes();
+        for (int i = 0; i < attributes.getLength(); i++) {
+            Node attr = attributes.item(i);
+            if (ScanOptions.localName(attr.getNodeName()).equals(XmlFile.TECH_NAME_ATTRIBUTE.toLowerCase(java.util.Locale.ROOT))) {
+                return emptyToNull(attr.getNodeValue().trim());
+            }
+        }
+        return null;
+    }
+
     /** Liest {@code <meta><generic><entry name="…" val="…"/></generic></meta>} unterhalb des Root-Elements. */
     private static Map<String, String> readMeta(Element root) {
         Map<String, String> meta = new LinkedHashMap<>();
@@ -176,6 +191,12 @@ public class XmlScanner {
         }
         if (ScanOptions.localName(element.getTagName()).equals("meta")) {
             return null;
+        }
+        if (ScanOptions.localName(element.getTagName()).equals("groupentry")) {
+            String name = element.getAttribute("name").trim();
+            String description = element.getAttribute("description").trim();
+            String value = name.isEmpty() ? description : name;
+            return value.isEmpty() ? null : "Tech-Name „" + value + "“";
         }
         for (String attribute : List.of("description", "name")) {
             String value = element.getAttribute(attribute).trim();

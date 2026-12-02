@@ -12,11 +12,15 @@ import java.util.Map;
  * und Meta-Angaben.
  */
 public record XmlFile(Path path, String rootElement, String id, String description,
-                      List<Candidate> candidates, List<LogicNode> logic, Map<String, String> meta) {
+                      List<Candidate> candidates, List<LogicNode> logic, Map<String, String> meta,
+                      String techName) {
 
     public XmlFile {
         meta = Collections.unmodifiableMap(new LinkedHashMap<>(meta));
     }
+
+    /** Attribut am Root-Element, das den Tech-Namen eines Bausteins enthält. */
+    public static final String TECH_NAME_ATTRIBUTE = "OldFragmentNumbers";
 
     /** Wert eines Meta-Eintrags ({@code <meta><generic><entry name="…" val="…"/>}), leer → {@code null}. */
     public String meta(String name) {

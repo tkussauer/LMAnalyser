@@ -86,7 +86,7 @@ Gruppen:
    erscheinen als **nicht gefunden**.
 4. Steht ein Verweis in einer Gruppe, Bedingung oder Schleife, zeigt der Knoten den Weg dorthin
    an, z. B. *über **WENN** (angebotstyp = "Triple" **UND** sbuVor202001 = "0") › group
-   „Tarifauswahl …“ › groupentry „Hinweis …“ › textblock/@textblockID*. Bausteine, die nur unter
+   „Tarifauswahl …“ › Tech-Name „HL_KO_LE_RBS_…“ › textblock/@textblockID*. Bausteine, die nur unter
    einer Bedingung eingebunden werden, tragen das Kennzeichen **bedingt**.
 
 Mit `--ref-names` lassen sich andere Verweis-Attribute angeben; `--ref-names "*"` vergleicht
@@ -105,7 +105,7 @@ farbig markiert („Blöcke aufklappen/zuklappen“ wirkt auf alle Blöcke des B
 | `<conditions>` mit `<!-- ELSE CONDITION -->` | **SONST · WENN NICHT (…)** – `negation="true"` wird als `NICHT ( … )` gezeigt |
 | `<extendedlogic>` | **ERWEITERTE LOGIK** *Name* |
 | `<iteration>` | **FÜR JEDES ELEMENT AUS** *Liste* |
-| `<group>` / `<groupentry>` | **GRUPPE** / **EINTRAG** |
+| `<group>` / `<groupentry>` | **GRUPPE** / **TECH-NAME** |
 
 Innerhalb der Blöcke: Zuweisungen als Tabelle (`VAR = Wert`), eingebundene Bausteine als
 **BAUSTEIN** *ID – Description*, DCF-Content (Tabellen, Absätze) als **INHALT** mit `${Variablen}`;
@@ -129,9 +129,11 @@ eingebunden wird –, trägt das grüne Kennzeichen **Migration**. Die Kopfzeile
 dieser Bausteine (jede Datei einmal gezählt). Verweist eine ID auf mehrere Dateien, steht dort
 **Migration prüfen**; nicht gefundene Verweise werden nicht markiert.
 
-Wird ein Baustein über einen `<groupentry>` eingebunden, steht dessen `name` (z. B.
-`HL_KO_LE_RBS_INFO_PRODUEBERSICHT`) direkt hinter der ID – auch bei nicht gefundenen Verweisen.
-Die Suche findet Bausteine auch über diesen Namen.
+**Tech-Name:** Wird ein Baustein über einen `<groupentry>` eingebunden, steht dessen `name` (z. B.
+`HL_KO_LE_RBS_INFO_PRODUEBERSICHT`) als **Tech-Name** direkt hinter der ID. Ist ein Baustein ohne
+`groupentry` eingebunden (nur `<textblock textblockID="200802"/>`), wird stattdessen das Attribut
+`OldFragmentNumbers` am Root-Element des eingebundenen Bausteins als Tech-Name angezeigt – im
+Tree-Viewer, im Condition-Script und in der Blöcke-Liste. Die Suche findet Bausteine auch über den Tech-Namen.
 
 Besonderheiten im Baum:
 
@@ -222,7 +224,7 @@ Regeln der Übersetzung:
   `ELSE CONDITION` (oder ein `<else>`) wird zum `else`
 - Verschachtelte Bedingungen erscheinen als umschließendes `if`, Schleifen als Kommentar
   `// für jedes Element aus …`
-- Eingebundene Bausteine erscheinen als `include("ID"); // Description, groupentry NAME`
+- Eingebundene Bausteine erscheinen als `include("ID"); // Description, Tech-Name NAME`
 - Jeder Baustein wird je Vorlage nur einmal ausgegeben, gruppiert unter `// --- Baustein ID – Description`
 
 Zum Schluss entsteht zusätzlich die Gesamtdatei **`Variablen_Gesamt_Script.txt`**: alle
@@ -240,10 +242,11 @@ if (Data.BusinessData.VT.gewinnverwendungKey_BUZ == "BEIVERR") { … }
 
 In IntelliJ: Startkonfiguration **Condition-Script (Beispiel)**.
 
-## Fünfte Anwendung: Blöcke (Groupentries) als Liste
+## Fünfte Anwendung: Blöcke (Tech-Namen) als Liste
 
 `de.xmltree.GroupEntryList` listet – mit denselben Optionen wie der Tree-Viewer – alle Blöcke
-(`<groupentry>`) der ab einer Vorlage erreichbaren Bausteine in einer HTML-Seite
+(`<groupentry>` sowie Bausteine, die ohne groupentry eingebunden sind; deren Tech-Name kommt aus
+`OldFragmentNumbers`, markiert mit `*`) der ab einer Vorlage erreichbaren Bausteine in einer HTML-Seite
 `<Vorlage>_Bloecke.html`.
 
 ```bash
@@ -251,9 +254,9 @@ java -cp target/xml-tree-viewer-1.0.0.jar de.xmltree.GroupEntryList \
      --start C:\vorlagen --dir C:\bausteine --out C:\ergebnis
 ```
 
-Die Seite zeigt je Block Gruppe, Groupentry-Name, Description, eingebundene Baustein-ID(s),
+Die Seite zeigt je Block Gruppe, Tech-Name, Description, eingebundene Baustein-ID(s),
 vorausgewählt/optional und den Baustein, in dem er steht. Mit Filterfeld und Häkchen wählt man
-Blöcke aus; **„Als Liste ausgeben“** erzeugt daraus eine kommaseparierte Liste (Groupentry-Namen
+Blöcke aus; **„Als Liste ausgeben“** erzeugt daraus eine kommaseparierte Liste (Tech-Namen
 oder Baustein-IDs, Trennzeichen einstellbar, jeder Wert nur einmal) mit Kopieren-Button.
 
 In IntelliJ: Startkonfiguration **Bloecke (Beispiel)**.
