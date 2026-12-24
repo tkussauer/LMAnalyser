@@ -282,8 +282,16 @@ Ergebnis (CSV mit `;`, UTF-8 mit BOM):
   | V2 | K1 | 300001 – … | * Sternchentext | … | | ≠ 1 | BEIVERR | nicht leer |
 
   Zellen: `BEIVERR` (muss gleich sein), `≠ 1`, `leer`, `nicht leer`, `≠ Triple und ≠ Duo`; leer = spielt
-  keine Rolle. `[berechnet]` markiert Variablen, die selbst per Variablen-Regel gesetzt werden – für
-  sie sind die Bedingungen ihrer Regel (siehe Condition-Script) zu erfüllen.
+  keine Rolle.
+
+  **Berechnete Variablen werden auf die Eingabedaten zurückgeführt:** Prüft eine Bedingung eine
+  Variable, die selbst per `<set>` gesetzt wird (z. B. `VAR_LE_INT_STERNCHEN ≠ leer`), wird sie durch
+  die Bedingungen ihrer Zuweisungen ersetzt (hier `gewinnverwendungKey_BUZ = BEIVERR`) – rekursiv, auch
+  über mehrere Stufen. `= Wert` heißt „eine Zuweisung mit diesem Wert greift“, `leer` zusätzlich
+  „keine Zuweisung mit nicht leerem Wert greift“. Die Spalte **aufgelöst** nennt die ersetzten
+  Variablen. Wird eine Variable aus einem Ausdruck berechnet (`LOOKUP(…)`, andere Variable) oder mit
+  `<`/`>` verglichen, bleibt sie stehen, als `(nicht auflösbar)` vermerkt und mit `[berechnet]` im
+  Spaltenkopf. `--ohne-aufloesung` schaltet die Rückführung ab.
 - **`Varianten_Gesamt.csv`** – alle Vorlagen im Langformat (eine Zeile je Kombination und Variable), z. B. für Pivot-Tabellen.
 
 So wird gerechnet:

@@ -37,6 +37,7 @@ public final class VariantAnalyse {
               --out <verz>        Zielverzeichnis (Standard: aktuelles Verzeichnis). Je Vorlage
                                   <Vorlage>_Varianten.csv (eine Zeile je Kombination, eine Spalte je
                                   Variable), dazu Varianten_Gesamt.csv für alle Vorlagen
+              --ohne-aufloesung   berechnete VAR_-Variablen nicht auf Eingabedaten zurückführen
               --id-names, --desc-names, --ref-names, --ext, --ignore-case   wie beim Tree-Viewer
               -h, --help          Diese Hilfe
             """;
@@ -55,7 +56,27 @@ public final class VariantAnalyse {
         }
     }
 
+    /**
+     * Eine Variante mit ihren (ggf. auf Eingabedaten zurückgeführten) Kombinationen.
+     *
+     * @param resolved   ersetzte berechnete Variablen
+     * @param unresolved berechnete Variablen, die sich nicht auflösen ließen (Ausdruck, Zyklus, &lt; &gt;)
+     */
+    record Row(VariantAnalyzer.Variant variant, List<List<CondExpr.Literal>> combinations,
+               Set<String> resolved, Set<String> unresolved) {
+    }
+
     static int run(String[] args) {
+        boolean resolve = true;
+        List<String> rest = new ArrayList<>();
+        for (String arg : args) {
+            if (arg.equals("--ohne-aufloesung")) {
+                resolve = false;
+            } else {
+                rest.add(arg);
+            }
+        }
+        args = rest.toArray(new String[0]);
         TemplateSelection selection = TemplateSelection.parse(args, USAGE);
         if (selection == null) {
             return 0;
@@ -73,13 +94,14 @@ public final class VariantAnalyse {
                 Path target = uniqueName(selection.out().resolve(baseName(template) + "_Varianten.csv"), usedNames);
                 try {
                     List<VariantAnalyzer.Variant> variants = new ArrayList<>();
-                    Set<String> assigned = new LinkedHashSet<>();
+                    Map<String, List<VariantAnalyzer.Assignment>> assignments = new LinkedHashMap<>();
                     for (XmlFile baustein : builder.reachable(template)) {
                         VariantAnalyzer.Result result = cache.computeIfAbsent(baustein, f -> analyze(analyzer, f));
                         variants.addAll(result.variants());
-                        assigned.addAll(result.assigned());
+                        result.assignments().forEach((v, list) -> assignments.computeIfAbsent(v, k -> new ArrayList<>()).addAll(list));
                     }
-                    int rows = write(target, template, variants, assigned, total);
+                    List<Row> rowsOfVariants = rows(variants, resolve ? new VariableResolver(assignments) : null);
+                    int rows = write(target, template, rowsOfVariants, assignments.keySet(), total);
                     System.out.println("  " + template.displayName() + " -> " + target.toAbsolutePath() + " ("
                             + variants.size() + " Varianten, " + rows + " Kombinationen)");
                 } catch (IOException | RuntimeException e) {
@@ -101,8 +123,23 @@ public final class VariantAnalyse {
             return analyzer.analyze(file);
         } catch (IOException | SAXException e) {
             System.err.println("  Datei nicht lesbar (" + file.path() + "): " + e.getMessage());
-            return new VariantAnalyzer.Result(List.of(), Set.of());
+            return new VariantAnalyzer.Result(List.of(), Map.of());
         }
+    }
+
+    /** Kombinationen je Variante, mit berechneten Variablen auf Eingabedaten zurückgeführt (resolver ≠ null). */
+    static List<Row> rows(List<VariantAnalyzer.Variant> variants, VariableResolver resolver) {
+        List<Row> rows = new ArrayList<>();
+        for (VariantAnalyzer.Variant variant : variants) {
+            if (resolver == null) {
+                rows.add(new Row(variant, variant.combinations(), Set.of(), Set.of()));
+            } else {
+                VariableResolver.Resolution resolution = resolver.resolve(variant.condition());
+                rows.add(new Row(variant, CondExpr.combinations(resolution.condition()), resolution.resolved(),
+                        resolution.unresolved()));
+            }
+        }
+        return rows;
     }
 
     /**
@@ -110,14 +147,14 @@ public final class VariantAnalyse {
      * Reihenfolge des ersten Auftretens). Eine leere Zelle heißt: Variable spielt für diese Kombination
      * keine Rolle. Gibt die Zahl der Kombinationen zurück.
      */
-    static int write(Path target, XmlFile template, List<VariantAnalyzer.Variant> variants, Set<String> assigned,
+    static int write(Path target, XmlFile template, List<Row> variants, Set<String> assigned,
                      BufferedWriter total) throws IOException {
         Set<String> variables = new LinkedHashSet<>();
-        for (VariantAnalyzer.Variant variant : variants) {
-            variant.combinations().forEach(c -> c.forEach(l -> variables.add(l.variable())));
+        for (Row row : variants) {
+            row.combinations().forEach(c -> c.forEach(l -> variables.add(l.variable())));
         }
         List<String> header = new ArrayList<>(List.of("Variante", "Kombination", "Baustein", "Anzeige",
-                "Bedingung (Kombination)", "Schleife"));
+                "Bedingung (Kombination)", "aufgelöst", "Schleife"));
         for (String variable : variables) {
             header.add(variable + (assigned.contains(variable) ? COMPUTED : ""));
         }
@@ -125,20 +162,22 @@ public final class VariantAnalyse {
         try (BufferedWriter out = VariableExport.newCsv(target)) {
             VariableExport.writeRow(out, header);
             int number = 0;
-            for (VariantAnalyzer.Variant variant : variants) {
+            for (Row entry : variants) {
+                VariantAnalyzer.Variant variant = entry.variant();
+                String resolvedText = resolvedText(entry);
                 number++;
                 String variantId = "V" + number;
                 String baustein = label(variant.baustein());
                 String shown = String.join(" | ", variant.display());
-                if (variant.combinations().isEmpty()) {
+                if (entry.combinations().isEmpty()) {
                     List<String> row = new ArrayList<>(List.of(variantId, "-", baustein, shown,
-                            "nie erfüllbar (widersprüchliche Bedingung)", nz(variant.loop())));
+                            "nie erfüllbar (widersprüchliche Bedingung)", resolvedText, nz(variant.loop())));
                     variables.forEach(v -> row.add(""));
                     VariableExport.writeRow(out, row);
                     continue;
                 }
                 int k = 0;
-                for (List<CondExpr.Literal> combination : variant.combinations()) {
+                for (List<CondExpr.Literal> combination : entry.combinations()) {
                     k++;
                     rows++;
                     Map<String, List<String>> cells = new LinkedHashMap<>();
@@ -146,7 +185,7 @@ public final class VariantAnalyse {
                         cells.computeIfAbsent(literal.variable(), v -> new ArrayList<>()).add(literal.cell());
                     }
                     List<String> row = new ArrayList<>(List.of(variantId, "K" + k, baustein, shown,
-                            CondExpr.describe(combination), nz(variant.loop())));
+                            CondExpr.describe(combination), resolvedText, nz(variant.loop())));
                     for (String variable : variables) {
                         List<String> values = cells.get(variable);
                         row.add(values == null ? "" : String.join(" und ", values));
@@ -161,6 +200,13 @@ public final class VariantAnalyse {
             }
         }
         return rows;
+    }
+
+    /** z. B. „VAR_LE_INT_STERNCHEN; VAR_X (nicht auflösbar)“ */
+    private static String resolvedText(Row row) {
+        List<String> parts = new ArrayList<>(row.resolved());
+        row.unresolved().forEach(v -> parts.add(v + " (nicht auflösbar)"));
+        return String.join("; ", parts);
     }
 
     private static String label(XmlFile file) {

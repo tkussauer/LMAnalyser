@@ -9,7 +9,9 @@ import org.xml.sax.SAXException;
 import javax.xml.parsers.DocumentBuilder;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
@@ -44,34 +46,57 @@ final class VariantAnalyzer {
     }
 
     /**
-     * @param variants Anzeige-Varianten des Bausteins
-     * @param assigned Variablen, die der Baustein per {@code <set>} berechnet
+     * Eine Zuweisung {@code <set>}: unter welcher vollständigen Bedingung die Variable welchen Wert bekommt.
+     *
+     * @param condition  Bedingung (inkl. umschließender Bedingungen), {@code True} wenn unbedingt
+     * @param value      zugewiesenes Literal ({@code ""} = leer), {@code null} wenn ein Ausdruck zugewiesen wird
+     * @param expression der zugewiesene Ausdruck als Text (für Hinweise)
      */
-    record Result(List<Variant> variants, Set<String> assigned) {
+    record Assignment(CondExpr condition, String value, String expression) {
+    }
+
+    /**
+     * @param variants    Anzeige-Varianten des Bausteins
+     * @param assignments Variablen, die der Baustein per {@code <set>} berechnet, mit allen Zuweisungen
+     */
+    record Result(List<Variant> variants, Map<String, List<Assignment>> assignments) {
+        Set<String> assigned() {
+            return assignments.keySet();
+        }
     }
 
     Result analyze(XmlFile file) throws IOException, SAXException {
         Element root = builder.parse(file.path().toFile()).getDocumentElement();
         builder.reset();
         List<Variant> out = new ArrayList<>();
+        Map<String, List<Assignment>> assignments = new LinkedHashMap<>();
+        this.assignments = assignments;
         process(root, List.of(), null, file, out);
-        Set<String> assigned = new java.util.LinkedHashSet<>();
-        collectAssigned(root, assigned);
-        return new Result(out, assigned);
+        return new Result(out, assignments);
     }
 
-    private static void collectAssigned(Element element, Set<String> out) {
-        if (local(element).equals("set")) {
-            List<Element> parts = elements(element);
-            if (!parts.isEmpty() && local(parts.get(0)).equals("variable")) {
-                String name = parts.get(0).getAttribute("name").trim();
-                out.add(name.isEmpty() ? parts.get(0).getAttribute("uname").trim() : name);
-            }
+    /** Sammelt die Zuweisungen des gerade analysierten Bausteins. */
+    private Map<String, List<Assignment>> assignments = new LinkedHashMap<>();
+
+    private void recordAssignment(Element set, List<CondExpr> context) {
+        List<Element> parts = elements(set);
+        if (parts.isEmpty() || !local(parts.get(0)).equals("variable")) {
             return;
         }
-        for (Element child : elements(element)) {
-            collectAssigned(child, out);
+        String name = parts.get(0).getAttribute("name").trim();
+        String variable = name.isEmpty() ? parts.get(0).getAttribute("uname").trim() : name;
+        int valueStart = parts.size() > 1 && CondExpr.OPERATORS.containsKey(local(parts.get(1))) ? 2 : 1;
+        List<Element> valueParts = parts.subList(Math.min(valueStart, parts.size()), parts.size());
+        String literal = null;
+        if (valueParts.isEmpty()) {
+            literal = "";
+        } else if (valueParts.size() == 1 && Set.of("conditionvalue", "const").contains(local(valueParts.get(0)))) {
+            literal = valueParts.get(0).getTextContent().replaceAll("\\s+", " ").trim();
         }
+        String expression = String.join(" ", valueParts.stream().map(LogicParser::expression).toList());
+        CondExpr condition = context.isEmpty() ? new CondExpr.True()
+                : context.size() == 1 ? context.get(0) : new CondExpr.And(context);
+        assignments.computeIfAbsent(variable, v -> new ArrayList<>()).add(new Assignment(condition, literal, expression));
     }
 
     private void process(Element parent, List<CondExpr> context, String loop, XmlFile file, List<Variant> out) {
@@ -87,7 +112,8 @@ final class VariantAnalyzer {
             }
             flush(chain, context, loop, file, out);
             switch (tag) {
-                case "meta", "set", "variable" -> { }
+                case "set" -> recordAssignment(element, context);
+                case "meta", "variable" -> { }
                 case "iteration" -> process(element, context, element.getAttribute("name"), file, out);
                 default -> process(element, context, loop, file, out);
             }

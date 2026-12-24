@@ -114,12 +114,64 @@ class VariantAnalyseTest {
                 "--out", out.toString()}));
 
         List<String> lines = Files.readAllLines(out.resolve("HL_SBU_Varianten.csv"));
-        assertEquals("\uFEFFVariante;Kombination;Baustein;Anzeige;Bedingung (Kombination);Schleife;typ;VAR_S [berechnet]",
+        // VAR_S wird auf key zurückgeführt: VAR_S ≠ leer ⇔ key = X
+        assertEquals("\uFEFFVariante;Kombination;Baustein;Anzeige;Bedingung (Kombination);aufgelöst;Schleife;typ;key",
                 lines.get(0));
-        assertEquals("V1;K1;B – Baustein;Tarif;\"typ = \"\"Triple\"\"\";;Triple;", lines.get(1));
-        assertEquals("V1;K2;B – Baustein;Tarif;\"typ = \"\"Duo\"\"\";;Duo;", lines.get(2));
-        assertEquals("V2;K1;B – Baustein;*;\"VAR_S ≠ \"\"\"\"\";;;nicht leer", lines.get(3));
+        assertEquals("V1;K1;B – Baustein;Tarif;\"typ = \"\"Triple\"\"\";;;Triple;", lines.get(1));
+        assertEquals("V1;K2;B – Baustein;Tarif;\"typ = \"\"Duo\"\"\";;;Duo;", lines.get(2));
+        assertEquals("V2;K1;B – Baustein;*;\"key = \"\"X\"\"\";VAR_S;;;X", lines.get(3));
         List<String> total = Files.readAllLines(out.resolve(VariantAnalyse.TOTAL_FILE));
-        assertTrue(total.contains("HL_SBU;V2;K1;B – Baustein;*;VAR_S;nicht leer;ja"), total.toString());
+        assertTrue(total.contains("HL_SBU;V2;K1;B – Baustein;*;key;X;"), total.toString());
+
+        // ohne Auflösung bleibt VAR_S als berechnete Spalte
+        assertEquals(0, VariantAnalyse.run(new String[]{"--start", vorlagen.toString(), "--dir", bausteine.toString(),
+                "--out", out.toString(), "--ohne-aufloesung"}));
+        lines = Files.readAllLines(out.resolve("HL_SBU_Varianten.csv"));
+        assertTrue(lines.get(0).endsWith(";typ;VAR_S [berechnet]"), lines.get(0));
+        assertEquals("V2;K1;B – Baustein;*;\"VAR_S ≠ \"\"\"\"\";;;;nicht leer", lines.get(3));
+    }
+
+    private List<String> resolved(String xml) throws Exception {
+        Path file = dir.resolve("r.cml");
+        Files.writeString(file, xml);
+        XmlFile xmlFile = new XmlScanner(ScanOptions.defaults()).scanFile(file);
+        VariantAnalyzer.Result result = new VariantAnalyzer(id -> List.of()).analyze(xmlFile);
+        VariableResolver resolver = new VariableResolver(result.assignments());
+        return VariantAnalyse.rows(result.variants(), resolver).stream()
+                .map(r -> String.join(" ODER ", r.combinations().stream().map(CondExpr::describe).toList())
+                        + (r.unresolved().isEmpty() ? "" : " | offen: " + r.unresolved()))
+                .toList();
+    }
+
+    private static String set(String variable, String value) {
+        return "<set><variable name='" + variable + "'/><equalTo/>"
+                + (value == null ? "<conditionValue/>" : "<conditionValue>" + value + "</conditionValue>") + "</set>";
+    }
+
+    @Test
+    void computedVariablesAreTracedBackRecursively() throws Exception {
+        List<String> r = resolved("<textblock ID='1'>"
+                + "<conditions>" + cond("typ", "equalTo", "A") + "<then>" + set("VAR_1", "J") + "</then></conditions>"
+                + "<conditions>" + cond("typ", "equalTo", "B") + "<then>" + set("VAR_1", "J") + "</then></conditions>"
+                // VAR_2 hängt von VAR_1 ab
+                + "<conditions>" + cond("VAR_1", "equalTo", "J") + "<and/>" + cond("land", "equalTo", "DE")
+                + "<then>" + set("VAR_2", "X") + "</then></conditions>"
+                + "<conditions>" + cond("VAR_2", "equalTo", "X") + "<then><p>Variante X</p></then></conditions>"
+                + "<conditions>" + cond("VAR_1", "equalTo", null) + "<then><p>ohne J</p></then></conditions>"
+                + "</textblock>");
+
+        assertEquals("typ = \"A\" UND land = \"DE\" ODER typ = \"B\" UND land = \"DE\"", r.get(0));
+        // VAR_1 leer: keine Zuweisung mit nicht leerem Wert greift
+        assertEquals("typ ≠ \"A\" UND typ ≠ \"B\"", r.get(1));
+    }
+
+    @Test
+    void expressionsCannotBeResolvedAndStayAsTheyAre() throws Exception {
+        List<String> r = resolved("<textblock ID='1'>"
+                + "<set><variable name='VAR_K'/><equalTo/><function name='LOOKUP'><const>TAB</const>"
+                + "<variable name='x'/></function></set>"
+                + "<conditions>" + cond("VAR_K", "equalTo", "1") + "<then><p>Kosten</p></then></conditions></textblock>");
+
+        assertEquals("VAR_K = \"1\" | offen: [VAR_K]", r.get(0));
     }
 }
