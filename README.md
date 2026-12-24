@@ -261,6 +261,44 @@ oder Baustein-IDs, Trennzeichen einstellbar, jeder Wert nur einmal) mit Kopieren
 
 In IntelliJ: Startkonfiguration **Bloecke (Beispiel)**.
 
+## Sechste Anwendung: Varianten-Analyse (Testdaten-Kombinationen)
+
+`de.xmltree.VariantAnalyse` ermittelt – mit denselben Optionen wie Tree-Viewer und Condition-Script –
+je Vorlage alle **Anzeige-Varianten** (Bedingungen mit DCF-Content oder eingebundenen Bausteinen) und
+die **Variablenkombinationen**, die gesetzt sein müssen, damit die jeweilige Variante ausgegeben wird.
+
+```bash
+java -cp target/xml-tree-viewer-1.0.0.jar de.xmltree.VariantAnalyse \
+     --start C:\vorlagen --dir C:\bausteine --out C:\ergebnis
+```
+
+Ergebnis (CSV mit `;`, UTF-8 mit BOM):
+
+- **`<Vorlage>_Varianten.csv`** – eine Zeile je Kombination, eine Spalte je Variable (Testdaten-Matrix):
+
+  | Variante | Kombination | Baustein | Anzeige | Bedingung | Schleife | …sofortBeginnend | …gewinnverwendungKey_BUZ | VAR_LE_INT_STERNCHEN [berechnet] |
+  |---|---|---|---|---|---|---|---|---|
+  | V1 | K1 | 300001 – … | (${…textAnfaenglZw} Tarifbeitrag) … | … | | ≠ 1 | BEIVERR | |
+  | V2 | K1 | 300001 – … | * Sternchentext | … | | ≠ 1 | BEIVERR | nicht leer |
+
+  Zellen: `BEIVERR` (muss gleich sein), `≠ 1`, `leer`, `nicht leer`, `≠ Triple und ≠ Duo`; leer = spielt
+  keine Rolle. `[berechnet]` markiert Variablen, die selbst per Variablen-Regel gesetzt werden – für
+  sie sind die Bedingungen ihrer Regel (siehe Condition-Script) zu erfüllen.
+- **`Varianten_Gesamt.csv`** – alle Vorlagen im Langformat (eine Zeile je Kombination und Variable), z. B. für Pivot-Tabellen.
+
+So wird gerechnet:
+
+- Jede Bedingung gilt so, wie sie im XML steht, verknüpft mit allen umschließenden Bedingungen
+  (UND). Der Block `<!-- ELSE CONDITION -->` bringt seine verneinte Bedingung selbst mit; ein
+  `<else>` gilt als Verneinung seines Blocks.
+- `ODER` ergibt je Alternative eine Kombination (K1, K2, …); `NICHT` wird aufgelöst
+  (`NICHT (a = 1 ODER b = 2)` → `a ≠ 1` und `b ≠ 2`).
+- Widersprüchliche Kombinationen (`a = 1` und `a = 2`) entfallen – ist keine übrig, steht die
+  Variante als „nie erfüllbar“ in der Datei; Kombinationen, die eine kürzere enthalten, entfallen.
+- Eingebundene Bausteine erscheinen als `Baustein ID – Description · Tech-Name …`.
+
+In IntelliJ: Startkonfiguration **Varianten-Analyse (Beispiel)**.
+
 ## Beispiel
 
 Unter `samples/` liegt eine Vorlage im echten Format mit Gruppe, Zyklus und fehlendem Baustein:
